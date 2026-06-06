@@ -7,9 +7,14 @@ from datetime import datetime
 import random
 from time import mktime 
 from googleapiclient.discovery import build
+import os
+from dotenv import load_dotenv
 
-# DİKKAT: Google Cloud'dan aldığın YOUTUBE API ANAHTARINI buraya yapıştır!
-YOUTUBE_API_KEY = "AIzaSyBEDlOFPw_lc4cXxVgtyPieRlAgdtatQ_s"
+# .env dosyasından API anahtarını güvenli bir şekilde yüklüyoruz
+load_dotenv()
+YOUTUBE_API_KEY = os.getenv("YOUTUBE_API_KEY")
+
+# YouTube API bağlantısı (Şifre dosyada yazmıyor, kasadan çekiliyor)
 youtube = build('youtube', 'v3', developerKey=YOUTUBE_API_KEY)
 
 @st.cache_resource
@@ -80,7 +85,7 @@ def get_real_news(category_filter="Güncel"):
             if search_response['items']:
                 video_id = search_response['items'][0]['id']['videoId']
                 
-                # Filtreleme yapabilmek için 1 yerine 10 yorum çekiyoruz
+                # Filtreleme yapabilmek için en popüler 10 yorumu birden çekiyoruz
                 comment_response = youtube.commentThreads().list(
                     part='snippet',
                     videoId=video_id,
@@ -107,10 +112,10 @@ def get_real_news(category_filter="Güncel"):
                         # 3. UZUNLUK KONTROLÜ
                         is_too_short = len(comment_text) < 15 
                         
-                        # Eğer spam değilse, trol değilse ve çok kısa değilse kabul et!
+                        # Eğer yorum tüm filtre güvenlik testlerinden geçtiyse kabul et
                         if not is_spam and not is_troll and not is_too_short:
                             real_comment = comment_text
-                            break # Temiz yorumu bulduk, döngüyü kır!
+                            break # Temiz yorumu bulduk, döngüden çık
                 else:
                     real_comment = "Bu habere henüz yorum yapılmamış."
             else:
@@ -118,6 +123,7 @@ def get_real_news(category_filter="Güncel"):
         except Exception as e:
             real_comment = "Yorumlara ulaşılamadı."
 
+        # Duygu Analizi (BERTurk) Kontrolü
         try:
             if real_comment not in ["Geçerli bir yorum bulunamadı.", "Bu habere henüz yorum yapılmamış.", "İlgili haber videosu bulunamadı.", "Yorumlara ulaşılamadı."]:
                 prediction = classifier(real_comment[:512])[0]
@@ -127,6 +133,7 @@ def get_real_news(category_filter="Güncel"):
         except:
             stance = "Bilinmiyor"
             
+        # Zaman Hesaplama
         try:
             if hasattr(item["Entry"], 'published_parsed'):
                 pub_date = datetime.fromtimestamp(mktime(item["Entry"].published_parsed))
